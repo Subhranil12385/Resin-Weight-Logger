@@ -1,0 +1,1631 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>RESIN COMMAND — Lab Dashboard</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;600;700;900&family=Share+Tech+Mono&family=Exo+2:wght@300;400;600&display=swap" rel="stylesheet">
+
+<style>
+/* ═══════════════════════════════════════════
+   DESIGN TOKENS
+═══════════════════════════════════════════ */
+:root {
+  --bg-void:      #020b12;
+  --bg-deep:      #050f1a;
+  --bg-panel:     #071624;
+  --bg-glass:     rgba(7,22,36,0.85);
+  --bg-card:      rgba(10,28,48,0.9);
+
+  --c-cyan:       #00f5e4;
+  --c-cyan-dim:   rgba(0,245,228,0.15);
+  --c-cyan-glow:  rgba(0,245,228,0.4);
+  --c-amber:      #ffb347;
+  --c-amber-dim:  rgba(255,179,71,0.15);
+  --c-neon-green: #39ff14;
+  --c-violet:     #bf5fff;
+  --c-violet-dim: rgba(191,95,255,0.2);
+  --c-red:        #ff3e5e;
+  --c-red-dim:    rgba(255,62,94,0.15);
+  --c-blue:       #1e90ff;
+  --c-blue-dim:   rgba(30,144,255,0.15);
+
+  --border:       1px solid rgba(0,245,228,0.18);
+  --border-glow:  1px solid rgba(0,245,228,0.55);
+
+  --font-display: 'Orbitron', monospace;
+  --font-mono:    'Share Tech Mono', monospace;
+  --font-body:    'Exo 2', sans-serif;
+
+  --radius:       4px;
+  --radius-lg:    8px;
+
+  /* resin brand colors */
+  --pf-color:  #00f5e4;
+  --mf-color:  #bf5fff;
+  --uf-color:  #ffb347;
+  --umf-color: #39ff14;
+}
+
+/* ═══════════════════════════════════════════
+   RESET & CURSOR
+═══════════════════════════════════════════ */
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+html { scroll-behavior: smooth; }
+
+body {
+  font-family: var(--font-body);
+  background: var(--bg-void);
+  color: rgba(200,230,255,0.88);
+  min-height: 100vh;
+  overflow-x: hidden;
+  cursor: none;
+}
+
+/* ── Custom cursor ── */
+#cursor-dot {
+  width: 8px; height: 8px;
+  background: var(--c-cyan);
+  border-radius: 50%;
+  position: fixed; z-index: 99999;
+  pointer-events: none;
+  transform: translate(-50%,-50%);
+  transition: transform 0.05s, background 0.2s;
+  box-shadow: 0 0 10px var(--c-cyan), 0 0 20px var(--c-cyan);
+}
+#cursor-ring {
+  width: 32px; height: 32px;
+  border: 1.5px solid var(--c-cyan);
+  border-radius: 50%;
+  position: fixed; z-index: 99998;
+  pointer-events: none;
+  transform: translate(-50%,-50%);
+  transition: transform 0.12s ease, width 0.2s, height 0.2s, border-color 0.2s;
+  opacity: 0.7;
+}
+body:hover #cursor-ring { opacity: 1; }
+
+/* ── Scrollbar ── */
+::-webkit-scrollbar { width: 6px; }
+::-webkit-scrollbar-track { background: var(--bg-deep); }
+::-webkit-scrollbar-thumb { background: var(--c-cyan-dim); border-radius: 3px; }
+::-webkit-scrollbar-thumb:hover { background: var(--c-cyan); }
+
+/* ═══════════════════════════════════════════
+   BACKGROUND GRID + SCAN LINES + PARTICLES
+═══════════════════════════════════════════ */
+#bg-canvas {
+  position: fixed; inset: 0; z-index: 0;
+  pointer-events: none;
+}
+
+.scan-lines {
+  position: fixed; inset: 0; z-index: 1;
+  background: repeating-linear-gradient(
+    0deg,
+    transparent,
+    transparent 2px,
+    rgba(0,0,0,0.08) 2px,
+    rgba(0,0,0,0.08) 4px
+  );
+  pointer-events: none;
+  animation: scanShift 8s linear infinite;
+}
+@keyframes scanShift {
+  0%   { background-position: 0 0; }
+  100% { background-position: 0 100px; }
+}
+
+.vignette {
+  position: fixed; inset: 0; z-index: 2;
+  background: radial-gradient(ellipse at center, transparent 50%, rgba(2,11,18,0.85) 100%);
+  pointer-events: none;
+}
+
+/* ═══════════════════════════════════════════
+   LAYOUT WRAPPER
+═══════════════════════════════════════════ */
+#app {
+  position: relative; z-index: 10;
+  max-width: 1440px;
+  margin: 0 auto;
+  padding: 0 24px 60px;
+}
+
+/* ═══════════════════════════════════════════
+   HEADER
+═══════════════════════════════════════════ */
+header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 28px 0 20px;
+  border-bottom: var(--border);
+  margin-bottom: 32px;
+  position: relative;
+}
+header::after {
+  content: '';
+  position: absolute;
+  bottom: -1px; left: 0;
+  width: 40%; height: 1px;
+  background: linear-gradient(90deg, var(--c-cyan), transparent);
+  animation: linePulse 3s ease-in-out infinite;
+}
+@keyframes linePulse {
+  0%,100% { opacity: 0.4; width: 30%; }
+  50%      { opacity: 1;   width: 55%; }
+}
+
+.logo-block { display: flex; align-items: center; gap: 16px; }
+
+.logo-icon {
+  width: 52px; height: 52px;
+  border: var(--border-glow);
+  border-radius: var(--radius);
+  display: flex; align-items: center; justify-content: center;
+  background: var(--c-cyan-dim);
+  position: relative;
+  animation: iconPulse 4s ease-in-out infinite;
+}
+@keyframes iconPulse {
+  0%,100% { box-shadow: 0 0 8px var(--c-cyan-glow); }
+  50%      { box-shadow: 0 0 24px var(--c-cyan-glow), 0 0 48px rgba(0,245,228,0.2); }
+}
+.logo-icon svg { width: 28px; height: 28px; fill: none; stroke: var(--c-cyan); stroke-width: 1.5; }
+
+.logo-text { line-height: 1; }
+.logo-text h1 {
+  font-family: var(--font-display);
+  font-size: 22px; font-weight: 900; letter-spacing: 4px;
+  color: var(--c-cyan);
+  text-shadow: 0 0 20px var(--c-cyan-glow);
+}
+.logo-text p {
+  font-family: var(--font-mono);
+  font-size: 11px; color: rgba(0,245,228,0.5);
+  letter-spacing: 3px; margin-top: 3px;
+}
+
+.header-right {
+  display: flex; align-items: center; gap: 24px;
+}
+
+.live-badge {
+  display: flex; align-items: center; gap: 8px;
+  font-family: var(--font-mono); font-size: 11px;
+  color: var(--c-neon-green); letter-spacing: 2px;
+}
+.live-dot {
+  width: 8px; height: 8px;
+  background: var(--c-neon-green);
+  border-radius: 50%;
+  animation: livePulse 1.5s ease-in-out infinite;
+  box-shadow: 0 0 8px var(--c-neon-green);
+}
+@keyframes livePulse {
+  0%,100% { transform: scale(1); opacity: 1; }
+  50%      { transform: scale(1.4); opacity: 0.6; }
+}
+
+.header-clock {
+  font-family: var(--font-mono);
+  font-size: 13px; color: rgba(200,230,255,0.6);
+  letter-spacing: 2px;
+}
+
+/* ═══════════════════════════════════════════
+   DATE CONTROL BAR
+═══════════════════════════════════════════ */
+.control-bar {
+  display: flex; align-items: center; flex-wrap: wrap; gap: 12px;
+  margin-bottom: 28px;
+  padding: 16px 20px;
+  background: var(--bg-card);
+  border: var(--border);
+  border-radius: var(--radius-lg);
+  position: relative;
+  overflow: hidden;
+}
+.control-bar::before {
+  content: '';
+  position: absolute; top: 0; left: 0;
+  width: 100%; height: 1px;
+  background: linear-gradient(90deg, transparent, var(--c-cyan), transparent);
+  animation: topScan 4s linear infinite;
+}
+@keyframes topScan {
+  0%   { transform: translateX(-100%); }
+  100% { transform: translateX(100%); }
+}
+
+.ctrl-label {
+  font-family: var(--font-mono);
+  font-size: 11px; letter-spacing: 2px;
+  color: rgba(0,245,228,0.5);
+  text-transform: uppercase;
+  margin-right: 4px;
+}
+
+.range-btn {
+  font-family: var(--font-mono);
+  font-size: 12px; letter-spacing: 1.5px;
+  color: rgba(200,230,255,0.6);
+  background: transparent;
+  border: 1px solid rgba(0,245,228,0.2);
+  border-radius: var(--radius);
+  padding: 7px 16px;
+  cursor: none;
+  transition: all 0.25s;
+  position: relative; overflow: hidden;
+}
+.range-btn::before {
+  content: '';
+  position: absolute; inset: 0;
+  background: var(--c-cyan-dim);
+  transform: scaleX(0); transform-origin: left;
+  transition: transform 0.25s;
+}
+.range-btn:hover::before { transform: scaleX(1); }
+.range-btn:hover {
+  color: var(--c-cyan);
+  border-color: var(--c-cyan);
+  box-shadow: 0 0 12px var(--c-cyan-dim);
+}
+.range-btn.active {
+  color: var(--bg-void);
+  background: var(--c-cyan);
+  border-color: var(--c-cyan);
+  box-shadow: 0 0 18px var(--c-cyan-glow);
+}
+.range-btn.active::before { display: none; }
+
+.date-sep {
+  font-family: var(--font-mono); color: rgba(0,245,228,0.3);
+  font-size: 12px;
+}
+
+.date-input {
+  font-family: var(--font-mono);
+  font-size: 12px; letter-spacing: 1px;
+  color: var(--c-cyan);
+  background: rgba(0,245,228,0.05);
+  border: 1px solid rgba(0,245,228,0.25);
+  border-radius: var(--radius);
+  padding: 7px 12px;
+  cursor: none;
+  transition: border-color 0.25s, box-shadow 0.25s;
+  color-scheme: dark;
+}
+.date-input:focus {
+  outline: none;
+  border-color: var(--c-cyan);
+  box-shadow: 0 0 12px var(--c-cyan-dim);
+}
+
+.fetch-btn {
+  font-family: var(--font-display);
+  font-size: 11px; font-weight: 700; letter-spacing: 3px;
+  color: var(--bg-void);
+  background: var(--c-cyan);
+  border: none; border-radius: var(--radius);
+  padding: 8px 22px;
+  cursor: none;
+  position: relative; overflow: hidden;
+  transition: all 0.25s;
+  text-transform: uppercase;
+}
+.fetch-btn::after {
+  content: '';
+  position: absolute; inset: 0;
+  background: rgba(255,255,255,0.15);
+  transform: translateX(-100%) skewX(-20deg);
+  transition: transform 0.4s;
+}
+.fetch-btn:hover::after { transform: translateX(120%) skewX(-20deg); }
+.fetch-btn:hover {
+  box-shadow: 0 0 24px var(--c-cyan-glow);
+  transform: translateY(-1px);
+}
+.fetch-btn:active { transform: translateY(0); }
+
+.spacer { flex: 1; }
+
+/* ═══════════════════════════════════════════
+   STATUS / URL CONFIG
+═══════════════════════════════════════════ */
+.url-row {
+  display: flex; align-items: center; gap: 12px;
+  margin-bottom: 28px;
+}
+.url-input {
+  flex: 1;
+  font-family: var(--font-mono);
+  font-size: 11px; letter-spacing: 0.5px;
+  color: rgba(200,230,255,0.5);
+  background: rgba(10,28,48,0.6);
+  border: 1px solid rgba(0,245,228,0.12);
+  border-radius: var(--radius);
+  padding: 8px 14px;
+  cursor: none;
+  transition: all 0.25s;
+}
+.url-input:focus {
+  outline: none;
+  border-color: rgba(0,245,228,0.4);
+  color: rgba(200,230,255,0.9);
+}
+.url-label {
+  font-family: var(--font-mono);
+  font-size: 10px; letter-spacing: 2px;
+  color: rgba(0,245,228,0.4);
+  white-space: nowrap;
+  text-transform: uppercase;
+}
+
+/* ═══════════════════════════════════════════
+   KPI STAT CARDS
+═══════════════════════════════════════════ */
+.stats-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: 16px;
+  margin-bottom: 28px;
+}
+
+.stat-card {
+  background: var(--bg-card);
+  border: var(--border);
+  border-radius: var(--radius-lg);
+  padding: 20px;
+  position: relative; overflow: hidden;
+  transition: transform 0.3s, box-shadow 0.3s;
+  animation: cardFadeIn 0.6s ease both;
+}
+.stat-card:hover {
+  transform: translateY(-3px);
+  box-shadow: 0 12px 40px rgba(0,0,0,0.4);
+}
+.stat-card::before {
+  content: '';
+  position: absolute; top: 0; left: 0;
+  width: 3px; height: 100%;
+  background: var(--accent, var(--c-cyan));
+}
+.stat-card::after {
+  content: '';
+  position: absolute; top: 0; right: 0;
+  width: 60px; height: 60px;
+  background: radial-gradient(circle at top right, var(--accent-bg, var(--c-cyan-dim)), transparent 70%);
+  border-radius: 0 var(--radius-lg) 0 0;
+}
+@keyframes cardFadeIn {
+  from { opacity: 0; transform: translateY(16px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+
+.stat-label {
+  font-family: var(--font-mono);
+  font-size: 10px; letter-spacing: 2.5px;
+  color: rgba(200,230,255,0.45);
+  text-transform: uppercase;
+  margin-bottom: 10px;
+}
+.stat-value {
+  font-family: var(--font-display);
+  font-size: 32px; font-weight: 700;
+  color: var(--accent, var(--c-cyan));
+  line-height: 1;
+  text-shadow: 0 0 20px var(--accent-glow, var(--c-cyan-glow));
+  transition: all 0.5s;
+}
+.stat-unit {
+  font-family: var(--font-mono);
+  font-size: 12px; color: rgba(200,230,255,0.4);
+  margin-left: 4px;
+}
+.stat-sub {
+  font-family: var(--font-mono);
+  font-size: 10px; color: rgba(200,230,255,0.35);
+  margin-top: 6px; letter-spacing: 1px;
+}
+
+/* ═══════════════════════════════════════════
+   RESIN TYPE BADGES ROW
+═══════════════════════════════════════════ */
+.resin-legend {
+  display: flex; gap: 12px; flex-wrap: wrap;
+  margin-bottom: 28px;
+}
+.resin-badge {
+  display: flex; align-items: center; gap: 8px;
+  padding: 8px 16px;
+  border-radius: var(--radius);
+  border: 1px solid var(--col);
+  background: rgba(0,0,0,0.3);
+  font-family: var(--font-mono);
+  font-size: 12px; letter-spacing: 2px;
+  color: var(--col);
+  transition: all 0.3s;
+  box-shadow: inset 0 0 16px rgba(0,0,0,0.3);
+}
+.resin-badge .dot {
+  width: 7px; height: 7px;
+  border-radius: 50%;
+  background: var(--col);
+  box-shadow: 0 0 8px var(--col);
+  animation: badgeDot 2s ease-in-out infinite;
+}
+@keyframes badgeDot {
+  0%,100% { transform: scale(1); }
+  50%      { transform: scale(1.5); }
+}
+.resin-badge .val {
+  font-family: var(--font-display); font-size: 14px; font-weight: 700;
+}
+.resin-badge:hover {
+  background: rgba(0,0,0,0.5);
+  transform: translateY(-2px);
+}
+
+/* ═══════════════════════════════════════════
+   CHART PANELS
+═══════════════════════════════════════════ */
+.charts-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 20px;
+  margin-bottom: 28px;
+}
+@media (max-width: 900px) { .charts-grid { grid-template-columns: 1fr; } }
+
+.chart-full { grid-column: 1 / -1; }
+
+.panel {
+  background: var(--bg-card);
+  border: var(--border);
+  border-radius: var(--radius-lg);
+  padding: 22px;
+  position: relative; overflow: hidden;
+  transition: box-shadow 0.3s;
+}
+.panel:hover { box-shadow: 0 0 30px rgba(0,245,228,0.06); }
+
+.panel-corner {
+  position: absolute; top: 0; left: 0;
+  width: 18px; height: 18px;
+  border-top: var(--border-glow);
+  border-left: var(--border-glow);
+  border-radius: var(--radius-lg) 0 0 0;
+}
+.panel-corner-br {
+  position: absolute; bottom: 0; right: 0;
+  width: 18px; height: 18px;
+  border-bottom: 1px solid rgba(0,245,228,0.3);
+  border-right: 1px solid rgba(0,245,228,0.3);
+  border-radius: 0 0 var(--radius-lg) 0;
+}
+
+.panel-header {
+  display: flex; align-items: center; justify-content: space-between;
+  margin-bottom: 20px; padding-bottom: 12px;
+  border-bottom: 1px solid rgba(0,245,228,0.1);
+}
+.panel-title {
+  font-family: var(--font-display);
+  font-size: 12px; font-weight: 600; letter-spacing: 3px;
+  color: var(--c-cyan); text-transform: uppercase;
+}
+.panel-sub {
+  font-family: var(--font-mono);
+  font-size: 10px; color: rgba(200,230,255,0.35);
+  letter-spacing: 1.5px;
+}
+
+/* ═══════════════════════════════════════════
+   BAR CHART — CANVAS
+═══════════════════════════════════════════ */
+.chart-wrap {
+  position: relative;
+  width: 100%;
+}
+canvas {
+  display: block;
+  width: 100% !important;
+}
+
+/* ═══════════════════════════════════════════
+   DATA TABLE
+═══════════════════════════════════════════ */
+.table-wrap {
+  overflow-x: auto;
+  border-radius: var(--radius);
+}
+table {
+  width: 100%;
+  border-collapse: collapse;
+  font-family: var(--font-mono);
+  font-size: 12px;
+}
+thead th {
+  padding: 10px 14px;
+  text-align: left;
+  font-size: 10px; letter-spacing: 2px;
+  color: var(--c-cyan); text-transform: uppercase;
+  border-bottom: 1px solid rgba(0,245,228,0.2);
+  white-space: nowrap;
+}
+tbody tr {
+  border-bottom: 1px solid rgba(0,245,228,0.06);
+  transition: background 0.2s;
+  animation: rowIn 0.4s ease both;
+}
+tbody tr:hover { background: rgba(0,245,228,0.04); }
+@keyframes rowIn {
+  from { opacity: 0; transform: translateX(-8px); }
+  to   { opacity: 1; transform: translateX(0); }
+}
+tbody td {
+  padding: 9px 14px;
+  color: rgba(200,230,255,0.7);
+  vertical-align: middle;
+}
+.badge-type {
+  display: inline-block;
+  padding: 2px 10px; border-radius: 3px;
+  font-size: 11px; letter-spacing: 2px;
+  font-weight: 600;
+}
+.badge-PF  { color: var(--pf-color);  border: 1px solid var(--pf-color);  background: rgba(0,245,228,0.08); }
+.badge-MF  { color: var(--mf-color);  border: 1px solid var(--mf-color);  background: rgba(191,95,255,0.08); }
+.badge-UF  { color: var(--uf-color);  border: 1px solid var(--uf-color);  background: rgba(255,179,71,0.08); }
+.badge-UMF { color: var(--umf-color); border: 1px solid var(--umf-color); background: rgba(57,255,20,0.08); }
+
+/* ═══════════════════════════════════════════
+   LOADING OVERLAY
+═══════════════════════════════════════════ */
+#loading-overlay {
+  position: fixed; inset: 0; z-index: 9000;
+  background: rgba(2,11,18,0.96);
+  display: flex; flex-direction: column;
+  align-items: center; justify-content: center; gap: 24px;
+  opacity: 0; pointer-events: none;
+  transition: opacity 0.3s;
+}
+#loading-overlay.active { opacity: 1; pointer-events: all; }
+
+.loading-ring {
+  width: 64px; height: 64px;
+  border: 2px solid rgba(0,245,228,0.15);
+  border-top-color: var(--c-cyan);
+  border-radius: 50%;
+  animation: spin 0.8s linear infinite;
+}
+@keyframes spin { to { transform: rotate(360deg); } }
+
+.loading-text {
+  font-family: var(--font-mono);
+  font-size: 12px; letter-spacing: 4px;
+  color: var(--c-cyan); opacity: 0.7;
+}
+
+/* ═══════════════════════════════════════════
+   STATUS BAR (bottom)
+═══════════════════════════════════════════ */
+.status-bar {
+  display: flex; align-items: center; gap: 20px;
+  padding: 10px 20px;
+  background: rgba(5,15,26,0.8);
+  border: var(--border);
+  border-radius: var(--radius);
+  margin-top: 24px;
+  font-family: var(--font-mono);
+  font-size: 11px; letter-spacing: 1.5px;
+  color: rgba(200,230,255,0.4);
+}
+.status-item { display: flex; align-items: center; gap: 6px; }
+.status-dot  { width: 5px; height: 5px; border-radius: 50%; }
+
+/* ═══════════════════════════════════════════
+   TOAST NOTIFICATIONS
+═══════════════════════════════════════════ */
+#toast-container {
+  position: fixed; bottom: 24px; right: 24px;
+  z-index: 9999; display: flex; flex-direction: column; gap: 10px;
+}
+.toast {
+  font-family: var(--font-mono);
+  font-size: 12px; letter-spacing: 1.5px;
+  padding: 12px 20px;
+  border-radius: var(--radius);
+  border-left: 3px solid var(--c-cyan);
+  background: var(--bg-card);
+  color: rgba(200,230,255,0.9);
+  box-shadow: 0 8px 32px rgba(0,0,0,0.5);
+  animation: toastIn 0.35s cubic-bezier(0.175,0.885,0.32,1.275) both;
+  max-width: 320px;
+}
+.toast.error { border-color: var(--c-red); color: var(--c-red); }
+.toast.success { border-color: var(--c-neon-green); }
+@keyframes toastIn {
+  from { opacity: 0; transform: translateX(40px); }
+  to   { opacity: 1; transform: translateX(0); }
+}
+@keyframes toastOut {
+  from { opacity: 1; transform: translateX(0); }
+  to   { opacity: 0; transform: translateX(40px); }
+}
+
+/* ═══════════════════════════════════════════
+   EMPTY STATE
+═══════════════════════════════════════════ */
+.empty-state {
+  display: flex; flex-direction: column; align-items: center;
+  justify-content: center; gap: 16px; padding: 60px;
+  opacity: 0.4;
+}
+.empty-state svg { width: 48px; height: 48px; stroke: var(--c-cyan); }
+.empty-state p {
+  font-family: var(--font-mono); font-size: 12px;
+  letter-spacing: 3px; color: var(--c-cyan);
+  text-transform: uppercase;
+}
+
+/* ═══════════════════════════════════════════
+   GLITCH TITLE EFFECT
+═══════════════════════════════════════════ */
+@keyframes glitch1 {
+  0%,100% { clip-path: inset(0 0 98% 0); transform: translateX(0); }
+  20%     { clip-path: inset(30% 0 50% 0); transform: translateX(-4px); }
+  40%     { clip-path: inset(60% 0 20% 0); transform: translateX(4px); }
+}
+@keyframes glitch2 {
+  0%,100% { clip-path: inset(0 0 98% 0); transform: translateX(0); }
+  20%     { clip-path: inset(50% 0 30% 0); transform: translateX(4px); }
+  40%     { clip-path: inset(20% 0 60% 0); transform: translateX(-4px); }
+}
+.glitch { position: relative; }
+.glitch::before, .glitch::after {
+  content: attr(data-text);
+  position: absolute; top: 0; left: 0; width: 100%; height: 100%;
+  font-family: inherit; font-size: inherit; font-weight: inherit;
+  letter-spacing: inherit; color: inherit;
+}
+.glitch::before {
+  color: #ff3e5e; opacity: 0.7;
+  animation: glitch1 6s infinite;
+}
+.glitch::after {
+  color: #00f5e4; opacity: 0.7;
+  animation: glitch2 6s infinite 0.3s;
+}
+
+/* ═══════════════════════════════════════════
+   MISC UTILITIES
+═══════════════════════════════════════════ */
+.mono { font-family: var(--font-mono); }
+.glow { text-shadow: 0 0 12px currentColor; }
+.mt8  { margin-top: 8px; }
+.flex { display: flex; align-items: center; gap: 8px; }
+
+/* ═══════════════════════════════════════════
+   RESPONSIVE
+═══════════════════════════════════════════ */
+@media (max-width: 600px) {
+  .stats-grid { grid-template-columns: 1fr 1fr; }
+  .logo-text h1 { font-size: 16px; }
+  .control-bar { flex-direction: column; align-items: flex-start; }
+}
+</style>
+</head>
+
+<body>
+
+<!-- CUSTOM CURSOR -->
+<div id="cursor-dot"></div>
+<div id="cursor-ring"></div>
+
+<!-- BACKGROUND -->
+<canvas id="bg-canvas"></canvas>
+<div class="scan-lines"></div>
+<div class="vignette"></div>
+
+<!-- LOADING OVERLAY -->
+<div id="loading-overlay">
+  <div class="loading-ring"></div>
+  <div class="loading-text">FETCHING LAB DATA...</div>
+</div>
+
+<!-- TOAST -->
+<div id="toast-container"></div>
+
+<!-- APP -->
+<div id="app">
+
+  <!-- HEADER -->
+  <header>
+    <div class="logo-block">
+      <div class="logo-icon">
+        <svg viewBox="0 0 24 24">
+          <path d="M9 3h6l1 6H8L9 3z"/>
+          <path d="M8 9l-3 9a2 2 0 002 2h10a2 2 0 002-2L16 9"/>
+          <circle cx="12" cy="16" r="2"/>
+        </svg>
+      </div>
+      <div class="logo-text">
+        <h1 class="glitch" data-text="RESIN COMMAND">RESIN COMMAND</h1>
+        <p>LABORATORY OPERATIONS DASHBOARD v2.0</p>
+      </div>
+    </div>
+    <div class="header-right">
+      <div class="live-badge">
+        <div class="live-dot"></div>
+        <span>LIVE</span>
+      </div>
+      <div class="header-clock" id="clock">--:--:--</div>
+    </div>
+  </header>
+
+  <!-- URL CONFIG ROW -->
+  <div class="url-row">
+    <span class="url-label">Script URL:</span>
+    <input type="text" class="url-input" id="script-url"
+      placeholder="Paste your Google Apps Script Web App URL here...">
+  </div>
+
+  <!-- CONTROL BAR -->
+  <div class="control-bar">
+    <span class="ctrl-label">RANGE:</span>
+    <button class="range-btn" data-days="1">TODAY</button>
+    <button class="range-btn" data-days="3">3 DAYS</button>
+    <button class="range-btn active" data-days="7">7 DAYS</button>
+    <button class="range-btn" data-days="15">15 DAYS</button>
+    <button class="range-btn" data-days="30">1 MONTH</button>
+
+    <div class="date-sep">|</div>
+    <span class="ctrl-label">CUSTOM:</span>
+    <input type="date" class="date-input" id="date-from">
+    <span class="ctrl-label" style="color:rgba(200,230,255,0.3)">TO</span>
+    <input type="date" class="date-input" id="date-to">
+
+    <div class="spacer"></div>
+    <button class="fetch-btn" id="fetch-btn">⬡ FETCH DATA</button>
+  </div>
+
+  <!-- KPI STATS -->
+  <div class="stats-grid" id="stats-grid">
+    <div class="stat-card" style="--accent:var(--c-cyan);--accent-bg:var(--c-cyan-dim);--accent-glow:var(--c-cyan-glow); animation-delay:0s">
+      <div class="stat-label">Total Weight</div>
+      <div><span class="stat-value" id="kpi-total">—</span><span class="stat-unit">KG</span></div>
+      <div class="stat-sub" id="kpi-total-sub">no data loaded</div>
+    </div>
+    <div class="stat-card" style="--accent:var(--c-violet);--accent-bg:var(--c-violet-dim);--accent-glow:rgba(191,95,255,0.4); animation-delay:0.1s">
+      <div class="stat-label">Total Batches</div>
+      <div><span class="stat-value" id="kpi-count" style="color:var(--c-violet)">—</span></div>
+      <div class="stat-sub" id="kpi-count-sub">entries in range</div>
+    </div>
+    <div class="stat-card" style="--accent:var(--c-amber);--accent-bg:var(--c-amber-dim);--accent-glow:rgba(255,179,71,0.4); animation-delay:0.2s">
+      <div class="stat-label">Daily Average</div>
+      <div><span class="stat-value" id="kpi-avg" style="color:var(--c-amber)">—</span><span class="stat-unit">KG/day</span></div>
+      <div class="stat-sub" id="kpi-avg-sub">across date range</div>
+    </div>
+    <div class="stat-card" style="--accent:var(--c-neon-green);--accent-bg:rgba(57,255,20,0.1);--accent-glow:rgba(57,255,20,0.4); animation-delay:0.3s">
+      <div class="stat-label">Top Resin</div>
+      <div><span class="stat-value" id="kpi-top" style="color:var(--c-neon-green);font-size:28px">—</span></div>
+      <div class="stat-sub" id="kpi-top-sub">highest volume type</div>
+    </div>
+  </div>
+
+  <!-- RESIN LEGEND -->
+  <div class="resin-legend" id="resin-legend">
+    <div class="resin-badge" style="--col:var(--pf-color)">
+      <div class="dot"></div>
+      <span>PF</span>
+      <span class="val" id="leg-PF">—</span>
+      <span style="font-size:10px;opacity:0.5">KG</span>
+    </div>
+    <div class="resin-badge" style="--col:var(--mf-color)">
+      <div class="dot"></div>
+      <span>MF</span>
+      <span class="val" id="leg-MF">—</span>
+      <span style="font-size:10px;opacity:0.5">KG</span>
+    </div>
+    <div class="resin-badge" style="--col:var(--uf-color)">
+      <div class="dot"></div>
+      <span>UF</span>
+      <span class="val" id="leg-UF">—</span>
+      <span style="font-size:10px;opacity:0.5">KG</span>
+    </div>
+    <div class="resin-badge" style="--col:var(--umf-color)">
+      <div class="dot"></div>
+      <span>UMF</span>
+      <span class="val" id="leg-UMF">—</span>
+      <span style="font-size:10px;opacity:0.5">KG</span>
+    </div>
+  </div>
+
+  <!-- CHARTS ROW 1 -->
+  <div class="charts-grid">
+
+    <!-- Daily trend bar chart (full width) -->
+    <div class="panel chart-full">
+      <div class="panel-corner"></div>
+      <div class="panel-corner-br"></div>
+      <div class="panel-header">
+        <div>
+          <div class="panel-title">Daily Production Volume</div>
+          <div class="panel-sub">STACKED BY RESIN TYPE · KG</div>
+        </div>
+      </div>
+      <div class="chart-wrap">
+        <canvas id="chart-daily" height="240"></canvas>
+      </div>
+    </div>
+
+    <!-- Resin Distribution -->
+    <div class="panel">
+      <div class="panel-corner"></div>
+      <div class="panel-corner-br"></div>
+      <div class="panel-header">
+        <div>
+          <div class="panel-title">Resin Distribution</div>
+          <div class="panel-sub">SHARE BY TYPE · %</div>
+        </div>
+      </div>
+      <div class="chart-wrap">
+        <canvas id="chart-pie" height="260"></canvas>
+      </div>
+    </div>
+
+    <!-- Per-Resin Bar -->
+    <div class="panel">
+      <div class="panel-corner"></div>
+      <div class="panel-corner-br"></div>
+      <div class="panel-header">
+        <div>
+          <div class="panel-title">Type Totals</div>
+          <div class="panel-sub">ABSOLUTE WEIGHT · KG</div>
+        </div>
+      </div>
+      <div class="chart-wrap">
+        <canvas id="chart-resin" height="260"></canvas>
+      </div>
+    </div>
+
+  </div>
+
+  <!-- CHARTS ROW 2 -->
+  <div class="charts-grid" style="grid-template-columns:1fr">
+    <!-- Batch timeline scatter -->
+    <div class="panel">
+      <div class="panel-corner"></div>
+      <div class="panel-corner-br"></div>
+      <div class="panel-header">
+        <div>
+          <div class="panel-title">Batch Timeline</div>
+          <div class="panel-sub">INDIVIDUAL BATCH WEIGHT OVER TIME</div>
+        </div>
+      </div>
+      <div class="chart-wrap">
+        <canvas id="chart-timeline" height="200"></canvas>
+      </div>
+    </div>
+  </div>
+
+  <!-- DATA TABLE -->
+  <div class="panel" style="margin-bottom:0">
+    <div class="panel-corner"></div>
+    <div class="panel-corner-br"></div>
+    <div class="panel-header">
+      <div>
+        <div class="panel-title">Raw Log Records</div>
+        <div class="panel-sub" id="table-count">NO DATA</div>
+      </div>
+    </div>
+    <div class="table-wrap" id="table-wrap">
+      <div class="empty-state">
+        <svg viewBox="0 0 24 24" fill="none" stroke-width="1.5">
+          <circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/>
+        </svg>
+        <p>No data loaded — select a range and fetch</p>
+      </div>
+    </div>
+  </div>
+
+  <!-- STATUS BAR -->
+  <div class="status-bar">
+    <div class="status-item">
+      <div class="status-dot" style="background:var(--c-neon-green);box-shadow:0 0 6px var(--c-neon-green)"></div>
+      <span>SYSTEM NOMINAL</span>
+    </div>
+    <div class="status-item">
+      <div class="status-dot" style="background:var(--c-cyan)"></div>
+      <span id="status-range">RANGE: NOT FETCHED</span>
+    </div>
+    <div class="status-item">
+      <div class="status-dot" style="background:var(--c-amber)"></div>
+      <span id="status-rows">ROWS: 0</span>
+    </div>
+    <div style="flex:1"></div>
+    <span>RESIN COMMAND · LAB v2.0</span>
+  </div>
+
+</div><!-- /app -->
+
+<script>
+// ═══════════════════════════════════════════════════════════
+//  CURSOR
+// ═══════════════════════════════════════════════════════════
+const cursorDot  = document.getElementById('cursor-dot');
+const cursorRing = document.getElementById('cursor-ring');
+let   mx = -200, my = -200, rx = -200, ry = -200;
+
+document.addEventListener('mousemove', e => { mx = e.clientX; my = e.clientY; });
+document.addEventListener('mousedown', () => {
+  cursorDot.style.transform  = 'translate(-50%,-50%) scale(2)';
+  cursorRing.style.transform = 'translate(-50%,-50%) scale(0.6)';
+});
+document.addEventListener('mouseup', () => {
+  cursorDot.style.transform  = 'translate(-50%,-50%) scale(1)';
+  cursorRing.style.transform = 'translate(-50%,-50%) scale(1)';
+});
+
+// Interactive elements change cursor ring
+document.querySelectorAll('button, input, a').forEach(el => {
+  el.addEventListener('mouseenter', () => {
+    cursorRing.style.width       = '48px';
+    cursorRing.style.height      = '48px';
+    cursorRing.style.borderColor = '#ffb347';
+  });
+  el.addEventListener('mouseleave', () => {
+    cursorRing.style.width       = '32px';
+    cursorRing.style.height      = '32px';
+    cursorRing.style.borderColor = 'var(--c-cyan)';
+  });
+});
+
+(function animateCursor() {
+  rx += (mx - rx) * 0.13;
+  ry += (my - ry) * 0.13;
+  cursorDot.style.left  = mx + 'px';
+  cursorDot.style.top   = my + 'px';
+  cursorRing.style.left = rx + 'px';
+  cursorRing.style.top  = ry + 'px';
+  requestAnimationFrame(animateCursor);
+})();
+
+// ═══════════════════════════════════════════════════════════
+//  BACKGROUND CANVAS — particles + grid
+// ═══════════════════════════════════════════════════════════
+(function bgCanvas() {
+  const canvas = document.getElementById('bg-canvas');
+  const ctx    = canvas.getContext('2d');
+  let W, H;
+
+  const GRID_SIZE = 48;
+  const DOTS = [];
+  const NUM_DOTS = 60;
+
+  function resize() {
+    W = canvas.width  = window.innerWidth;
+    H = canvas.height = window.innerHeight;
+  }
+  resize();
+  window.addEventListener('resize', resize);
+
+  // Particles
+  for (let i = 0; i < NUM_DOTS; i++) {
+    DOTS.push({
+      x:   Math.random() * 2000,
+      y:   Math.random() * 2000,
+      vx:  (Math.random() - 0.5) * 0.3,
+      vy:  (Math.random() - 0.5) * 0.3,
+      r:   Math.random() * 1.5 + 0.5,
+      a:   Math.random() * 0.5 + 0.1
+    });
+  }
+
+  function draw() {
+    ctx.clearRect(0, 0, W, H);
+
+    // Grid
+    ctx.strokeStyle = 'rgba(0,245,228,0.04)';
+    ctx.lineWidth   = 1;
+    for (let x = 0; x < W; x += GRID_SIZE) {
+      ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, H); ctx.stroke();
+    }
+    for (let y = 0; y < H; y += GRID_SIZE) {
+      ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke();
+    }
+
+    // Subtle horizontal scan line
+    const scanY = (Date.now() / 20) % H;
+    const grad  = ctx.createLinearGradient(0, scanY - 60, 0, scanY + 60);
+    grad.addColorStop(0,   'transparent');
+    grad.addColorStop(0.5, 'rgba(0,245,228,0.03)');
+    grad.addColorStop(1,   'transparent');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, scanY - 60, W, 120);
+
+    // Particles
+    DOTS.forEach(p => {
+      p.x += p.vx; p.y += p.vy;
+      if (p.x < 0) p.x = W;
+      if (p.x > W) p.x = 0;
+      if (p.y < 0) p.y = H;
+      if (p.y > H) p.y = 0;
+
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+      ctx.fillStyle = `rgba(0,245,228,${p.a})`;
+      ctx.fill();
+    });
+
+    requestAnimationFrame(draw);
+  }
+  draw();
+})();
+
+// ═══════════════════════════════════════════════════════════
+//  CLOCK
+// ═══════════════════════════════════════════════════════════
+function updateClock() {
+  const now = new Date();
+  document.getElementById('clock').textContent =
+    now.toLocaleTimeString('en-GB', { hour12: false });
+}
+setInterval(updateClock, 1000);
+updateClock();
+
+// ═══════════════════════════════════════════════════════════
+//  DATE UTILS
+// ═══════════════════════════════════════════════════════════
+function toYMD(d) {
+  return d.toISOString().split('T')[0];
+}
+function dateSubDays(d, n) {
+  const r = new Date(d); r.setDate(r.getDate() - n); return r;
+}
+function daysInRange(startStr, endStr) {
+  const s = new Date(startStr), e = new Date(endStr);
+  return Math.round((e - s) / 86400000) + 1;
+}
+
+// Init date inputs
+const today   = toYMD(new Date());
+const week    = toYMD(dateSubDays(new Date(), 6));
+document.getElementById('date-from').value = week;
+document.getElementById('date-to').value   = today;
+
+// Range buttons
+document.querySelectorAll('.range-btn[data-days]').forEach(btn => {
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('.range-btn').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    const days = parseInt(btn.dataset.days);
+    document.getElementById('date-to').value   = today;
+    document.getElementById('date-from').value = toYMD(dateSubDays(new Date(), days - 1));
+  });
+});
+document.getElementById('date-from').addEventListener('input', () => {
+  document.querySelectorAll('.range-btn').forEach(b => b.classList.remove('active'));
+});
+document.getElementById('date-to').addEventListener('input', () => {
+  document.querySelectorAll('.range-btn').forEach(b => b.classList.remove('active'));
+});
+
+// ═══════════════════════════════════════════════════════════
+//  CHART HELPERS
+// ═══════════════════════════════════════════════════════════
+const RESIN_COLORS = {
+  PF:  { line: '#00f5e4', fill: 'rgba(0,245,228,0.22)',  glow: '#00f5e4' },
+  MF:  { line: '#bf5fff', fill: 'rgba(191,95,255,0.22)', glow: '#bf5fff' },
+  UF:  { line: '#ffb347', fill: 'rgba(255,179,71,0.22)', glow: '#ffb347' },
+  UMF: { line: '#39ff14', fill: 'rgba(57,255,20,0.22)',  glow: '#39ff14' },
+};
+const RESIN_TYPES = ['PF', 'MF', 'UF', 'UMF'];
+
+let charts = {};
+
+function destroyChart(id) {
+  if (charts[id]) { charts[id].destroy(); delete charts[id]; }
+}
+
+// Common chart defaults
+function baseChartOptions(extra) {
+  return Object.assign({
+    responsive: true,
+    maintainAspectRatio: false,
+    animation: { duration: 800, easing: 'easeOutQuart' },
+    plugins: {
+      legend: {
+        labels: {
+          color: 'rgba(200,230,255,0.6)',
+          font: { family: "'Share Tech Mono'", size: 11 },
+          boxWidth: 12,
+        }
+      },
+      tooltip: {
+        backgroundColor: 'rgba(7,22,36,0.96)',
+        borderColor:     'rgba(0,245,228,0.3)',
+        borderWidth:     1,
+        titleColor:      '#00f5e4',
+        bodyColor:       'rgba(200,230,255,0.8)',
+        titleFont:       { family: "'Orbitron'", size: 11, weight: '700' },
+        bodyFont:        { family: "'Share Tech Mono'", size: 12 },
+        padding:         12,
+        cornerRadius:    4,
+      }
+    },
+    scales: {
+      x: {
+        ticks: { color: 'rgba(200,230,255,0.4)', font: { family: "'Share Tech Mono'", size: 10 } },
+        grid:  { color: 'rgba(0,245,228,0.06)' },
+      },
+      y: {
+        ticks: { color: 'rgba(200,230,255,0.4)', font: { family: "'Share Tech Mono'", size: 10 } },
+        grid:  { color: 'rgba(0,245,228,0.06)' },
+      }
+    }
+  }, extra);
+}
+
+// ═══════════════════════════════════════════════════════════
+//  CHART.JS DYNAMIC LOAD
+// ═══════════════════════════════════════════════════════════
+function loadChartJS(cb) {
+  if (window.Chart) { cb(); return; }
+  const s = document.createElement('script');
+  s.src = 'https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js';
+  s.onload = cb;
+  document.head.appendChild(s);
+}
+
+// ═══════════════════════════════════════════════════════════
+//  TOAST
+// ═══════════════════════════════════════════════════════════
+function toast(msg, type = '') {
+  const el = document.createElement('div');
+  el.className = 'toast ' + type;
+  el.textContent = msg;
+  document.getElementById('toast-container').appendChild(el);
+  setTimeout(() => {
+    el.style.animation = 'toastOut 0.3s ease forwards';
+    setTimeout(() => el.remove(), 350);
+  }, 3500);
+}
+
+// ═══════════════════════════════════════════════════════════
+//  COUNTER ANIMATION
+// ═══════════════════════════════════════════════════════════
+function animateCounter(el, from, to, decimals = 2, dur = 900) {
+  const start = performance.now();
+  function step(now) {
+    const t  = Math.min((now - start) / dur, 1);
+    const e  = 1 - Math.pow(1 - t, 4); // ease-out-quart
+    const v  = from + (to - from) * e;
+    el.textContent = v.toFixed(decimals);
+    if (t < 1) requestAnimationFrame(step);
+  }
+  requestAnimationFrame(step);
+}
+
+// ═══════════════════════════════════════════════════════════
+//  RENDER ALL CHARTS
+// ═══════════════════════════════════════════════════════════
+function renderCharts(data, startDate, endDate) {
+  loadChartJS(() => {
+    renderDailyChart(data, startDate, endDate);
+    renderPieChart(data);
+    renderResinChart(data);
+    renderTimelineChart(data);
+  });
+}
+
+// ── Daily stacked bar ──────────────────────────────────────
+function renderDailyChart(data, startDate, endDate) {
+  destroyChart('daily');
+
+  // Build sorted date list
+  const dateSet = new Set();
+  const s = new Date(startDate), e = new Date(endDate);
+  for (let d = new Date(s); d <= e; d.setDate(d.getDate() + 1)) {
+    dateSet.add(toYMD(new Date(d)));
+  }
+  const labels = Array.from(dateSet).sort();
+
+  // Aggregate
+  const agg = {};
+  data.forEach(r => {
+    if (!agg[r.date]) agg[r.date] = {};
+    agg[r.date][r.resinType] = (agg[r.date][r.resinType] || 0) + r.weight;
+  });
+
+  const datasets = RESIN_TYPES.map(rt => ({
+    label: rt,
+    data:  labels.map(d => +(agg[d]?.[rt] || 0).toFixed(2)),
+    backgroundColor: RESIN_COLORS[rt].fill,
+    borderColor:     RESIN_COLORS[rt].line,
+    borderWidth:     1.5,
+    borderRadius:    2,
+    borderSkipped:   false,
+  }));
+
+  const ctx = document.getElementById('chart-daily').getContext('2d');
+  charts.daily = new Chart(ctx, {
+    type: 'bar',
+    data: { labels, datasets },
+    options: {
+      ...baseChartOptions({}),
+      scales: {
+        x: {
+          stacked: true,
+          ticks:   { color: 'rgba(200,230,255,0.4)', font: { family: "'Share Tech Mono'", size: 10 } },
+          grid:    { color: 'rgba(0,245,228,0.05)' },
+        },
+        y: {
+          stacked: true,
+          ticks:   { color: 'rgba(200,230,255,0.4)', font: { family: "'Share Tech Mono'", size: 10 },
+                     callback: v => v + ' KG' },
+          grid:    { color: 'rgba(0,245,228,0.06)' },
+        }
+      }
+    }
+  });
+}
+
+// ── Doughnut distribution ──────────────────────────────────
+function renderPieChart(data) {
+  destroyChart('pie');
+
+  const totals = {};
+  data.forEach(r => { totals[r.resinType] = (totals[r.resinType] || 0) + r.weight; });
+
+  const labels = Object.keys(totals);
+  const values = labels.map(k => +totals[k].toFixed(2));
+  const colors = labels.map(k => RESIN_COLORS[k]?.line || '#888');
+
+  const ctx = document.getElementById('chart-pie').getContext('2d');
+  charts.pie = new Chart(ctx, {
+    type: 'doughnut',
+    data: {
+      labels,
+      datasets: [{
+        data: values,
+        backgroundColor: labels.map(k => RESIN_COLORS[k]?.fill || 'rgba(128,128,128,0.2)'),
+        borderColor:     colors,
+        borderWidth:     2,
+        hoverOffset:     12,
+      }]
+    },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      animation: { duration: 900, easing: 'easeOutBack' },
+      cutout: '68%',
+      plugins: {
+        legend: {
+          position: 'bottom',
+          labels: {
+            color: 'rgba(200,230,255,0.6)',
+            font:  { family: "'Share Tech Mono'", size: 11 },
+            padding: 16,
+          }
+        },
+        tooltip: {
+          backgroundColor: 'rgba(7,22,36,0.96)',
+          borderColor:     'rgba(0,245,228,0.3)',
+          borderWidth:     1,
+          titleColor:      '#00f5e4',
+          bodyColor:       'rgba(200,230,255,0.8)',
+          titleFont:       { family: "'Orbitron'", size: 11 },
+          bodyFont:        { family: "'Share Tech Mono'", size: 12 },
+          callbacks: {
+            label: ctx => ` ${ctx.parsed.toFixed(2)} KG (${(ctx.parsed / values.reduce((a,b)=>a+b,0)*100).toFixed(1)}%)`
+          }
+        }
+      }
+    }
+  });
+}
+
+// ── Resin type horizontal bar ──────────────────────────────
+function renderResinChart(data) {
+  destroyChart('resin');
+
+  const totals = {};
+  RESIN_TYPES.forEach(r => totals[r] = 0);
+  data.forEach(r => { if (totals[r.resinType] !== undefined) totals[r.resinType] += r.weight; });
+
+  const ctx = document.getElementById('chart-resin').getContext('2d');
+  charts.resin = new Chart(ctx, {
+    type: 'bar',
+    data: {
+      labels: RESIN_TYPES,
+      datasets: [{
+        label: 'Total (KG)',
+        data:  RESIN_TYPES.map(k => +totals[k].toFixed(2)),
+        backgroundColor: RESIN_TYPES.map(k => RESIN_COLORS[k].fill),
+        borderColor:     RESIN_TYPES.map(k => RESIN_COLORS[k].line),
+        borderWidth: 2,
+        borderRadius: 4,
+        borderSkipped: false,
+      }]
+    },
+    options: {
+      ...baseChartOptions({ indexAxis: 'y' }),
+      plugins: {
+        legend: { display: false },
+        tooltip: {
+          backgroundColor: 'rgba(7,22,36,0.96)',
+          borderColor: 'rgba(0,245,228,0.3)',
+          borderWidth: 1,
+          titleColor: '#00f5e4',
+          bodyColor: 'rgba(200,230,255,0.8)',
+          titleFont: { family: "'Orbitron'", size: 11 },
+          bodyFont:  { family: "'Share Tech Mono'", size: 12 },
+        }
+      },
+      scales: {
+        x: {
+          ticks: { color: 'rgba(200,230,255,0.4)', font: { family: "'Share Tech Mono'", size: 10 },
+                   callback: v => v + ' KG' },
+          grid: { color: 'rgba(0,245,228,0.06)' },
+        },
+        y: {
+          ticks: { color: 'rgba(200,230,255,0.5)', font: { family: "'Orbitron'", size: 11, weight: '700' } },
+          grid: { display: false },
+        }
+      }
+    }
+  });
+}
+
+// ── Timeline scatter ────────────────────────────────────────
+function renderTimelineChart(data) {
+  destroyChart('timeline');
+
+  // Group by resin
+  const grouped = {};
+  RESIN_TYPES.forEach(rt => grouped[rt] = []);
+  data.forEach(r => {
+    if (grouped[r.resinType]) {
+      grouped[r.resinType].push({ x: r.date + ' ' + r.time, y: r.weight });
+    }
+  });
+
+  const datasets = RESIN_TYPES.filter(rt => grouped[rt].length > 0).map(rt => ({
+    label: rt,
+    data:  grouped[rt].map(p => ({ x: p.x, y: p.y })),
+    borderColor:     RESIN_COLORS[rt].line,
+    backgroundColor: RESIN_COLORS[rt].fill,
+    pointRadius:     5,
+    pointHoverRadius: 8,
+    showLine:        false,
+    pointStyle:      'circle',
+  }));
+
+  // Also add line datasets (connected dots per resin)
+  const lineDatasets = RESIN_TYPES.filter(rt => grouped[rt].length > 0).map(rt => ({
+    label:           '_' + rt,
+    data:            grouped[rt].map(p => ({ x: p.x, y: p.y })),
+    borderColor:     RESIN_COLORS[rt].line + '55',
+    backgroundColor: 'transparent',
+    pointRadius:     0,
+    showLine:        true,
+    borderWidth:     1,
+    borderDash:      [4, 4],
+    tension:         0.3,
+  }));
+
+  const ctx = document.getElementById('chart-timeline').getContext('2d');
+  charts.timeline = new Chart(ctx, {
+    type: 'scatter',
+    data: { datasets: [...lineDatasets, ...datasets] },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      animation: { duration: 700 },
+      plugins: {
+        legend: {
+          labels: {
+            color: 'rgba(200,230,255,0.6)',
+            font:  { family: "'Share Tech Mono'", size: 11 },
+            filter: item => !item.text.startsWith('_'),
+          }
+        },
+        tooltip: {
+          backgroundColor: 'rgba(7,22,36,0.96)',
+          borderColor: 'rgba(0,245,228,0.3)',
+          borderWidth: 1,
+          titleColor: '#00f5e4',
+          bodyColor: 'rgba(200,230,255,0.8)',
+          titleFont: { family: "'Orbitron'", size: 11 },
+          bodyFont:  { family: "'Share Tech Mono'", size: 12 },
+          filter: item => !item.dataset.label.startsWith('_'),
+          callbacks: {
+            label: ctx => ` ${ctx.dataset.label}: ${ctx.parsed.y.toFixed(2)} KG`
+          }
+        }
+      },
+      scales: {
+        x: {
+          type:   'category',
+          ticks:  { color: 'rgba(200,230,255,0.35)', font: { family: "'Share Tech Mono'", size: 9 },
+                    maxTicksLimit: 20, maxRotation: 45 },
+          grid:   { color: 'rgba(0,245,228,0.05)' },
+        },
+        y: {
+          ticks:  { color: 'rgba(200,230,255,0.4)', font: { family: "'Share Tech Mono'", size: 10 },
+                    callback: v => v + ' KG' },
+          grid:   { color: 'rgba(0,245,228,0.06)' },
+        }
+      }
+    }
+  });
+}
+
+// ═══════════════════════════════════════════════════════════
+//  RENDER TABLE
+// ═══════════════════════════════════════════════════════════
+function renderTable(data) {
+  const wrap = document.getElementById('table-wrap');
+  document.getElementById('table-count').textContent = data.length + ' RECORDS';
+
+  if (!data.length) {
+    wrap.innerHTML = `<div class="empty-state">
+      <svg viewBox="0 0 24 24" fill="none" stroke-width="1.5">
+        <circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/>
+      </svg>
+      <p>No records in selected date range</p>
+    </div>`;
+    return;
+  }
+
+  // Show latest first
+  const rows = [...data].reverse();
+
+  let html = `<table>
+    <thead>
+      <tr>
+        <th>#</th>
+        <th>Date</th>
+        <th>Time</th>
+        <th>Resin Type</th>
+        <th style="text-align:right">Weight (KG)</th>
+      </tr>
+    </thead>
+    <tbody>`;
+
+  rows.forEach((r, i) => {
+    const delay = Math.min(i * 0.03, 1);
+    html += `<tr style="animation-delay:${delay}s">
+      <td style="color:rgba(200,230,255,0.25);font-size:10px">${data.length - i}</td>
+      <td>${r.date}</td>
+      <td style="color:rgba(200,230,255,0.5)">${r.time}</td>
+      <td><span class="badge-type badge-${r.resinType}">${r.resinType}</span></td>
+      <td style="text-align:right;color:var(--c-cyan);font-family:var(--font-display);font-size:13px">
+        ${parseFloat(r.weight).toFixed(2)}
+      </td>
+    </tr>`;
+  });
+
+  html += '</tbody></table>';
+  wrap.innerHTML = html;
+}
+
+// ═══════════════════════════════════════════════════════════
+//  UPDATE KPIs
+// ═══════════════════════════════════════════════════════════
+function updateKPIs(data, startDate, endDate) {
+  const total = data.reduce((s, r) => s + r.weight, 0);
+  const days  = daysInRange(startDate, endDate);
+
+  // Totals per resin
+  const byResin = {};
+  data.forEach(r => { byResin[r.resinType] = (byResin[r.resinType] || 0) + r.weight; });
+
+  // Top resin
+  let topResin = '—', topVal = 0;
+  RESIN_TYPES.forEach(rt => {
+    if ((byResin[rt] || 0) > topVal) { topVal = byResin[rt]; topResin = rt; }
+  });
+
+  // Animate KPI counters
+  animateCounter(document.getElementById('kpi-total'), 0, total, 2);
+  animateCounter(document.getElementById('kpi-count'), 0, data.length, 0);
+  animateCounter(document.getElementById('kpi-avg'),   0, total / Math.max(days, 1), 2);
+  document.getElementById('kpi-top').textContent      = topResin;
+  document.getElementById('kpi-total-sub').textContent = startDate + ' → ' + endDate;
+  document.getElementById('kpi-count-sub').textContent = days + '-day window';
+  document.getElementById('kpi-avg-sub').textContent   = 'over ' + days + ' days';
+  document.getElementById('kpi-top-sub').textContent   =
+    topVal > 0 ? topResin + ': ' + topVal.toFixed(2) + ' KG' : 'no data';
+
+  // Legend badges
+  RESIN_TYPES.forEach(rt => {
+    const el = document.getElementById('leg-' + rt);
+    if (el) animateCounter(el, 0, byResin[rt] || 0, 2);
+  });
+
+  // Status bar
+  document.getElementById('status-range').textContent = 'RANGE: ' + startDate + ' → ' + endDate;
+  document.getElementById('status-rows').textContent  = 'ROWS: ' + data.length;
+}
+
+// ═══════════════════════════════════════════════════════════
+//  FETCH DATA
+// ═══════════════════════════════════════════════════════════
+async function fetchData() {
+  const url   = document.getElementById('script-url').value.trim();
+  const from  = document.getElementById('date-from').value;
+  const to    = document.getElementById('date-to').value;
+
+  if (!url) {
+    toast('⚠ Paste your Google Apps Script URL first', 'error');
+    document.getElementById('script-url').focus();
+    return;
+  }
+  if (!from || !to) {
+    toast('⚠ Select a valid date range', 'error');
+    return;
+  }
+  if (from > to) {
+    toast('⚠ Start date must be before end date', 'error');
+    return;
+  }
+
+  const overlay = document.getElementById('loading-overlay');
+  overlay.classList.add('active');
+
+  try {
+    const endpoint = `${url}?action=getData&startDate=${from}&endDate=${to}`;
+    const resp     = await fetch(endpoint);
+
+    if (!resp.ok) throw new Error('HTTP ' + resp.status);
+
+    const json = await resp.json();
+
+    if (json.status !== 'success') throw new Error(json.message || 'Script error');
+
+    const data = json.data || [];
+    toast(`✓ ${data.length} records loaded`, 'success');
+
+    updateKPIs(data, from, to);
+    renderCharts(data, from, to);
+    renderTable(data);
+
+  } catch (err) {
+    console.error(err);
+    toast('✖ Fetch failed: ' + err.message, 'error');
+  } finally {
+    overlay.classList.remove('active');
+  }
+}
+
+document.getElementById('fetch-btn').addEventListener('click', fetchData);
+
+// Keyboard shortcut
+document.addEventListener('keydown', e => {
+  if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') fetchData();
+});
+
+// ═══════════════════════════════════════════════════════════
+//  SAVE / RESTORE URL
+// ═══════════════════════════════════════════════════════════
+const SAVED_URL = 'resin_script_url';
+const saved = localStorage.getItem(SAVED_URL);
+if (saved) document.getElementById('script-url').value = saved;
+document.getElementById('script-url').addEventListener('input', e => {
+  localStorage.setItem(SAVED_URL, e.target.value.trim());
+});
+
+// Pre-populate the correct URL
+document.getElementById('script-url').value =
+  'https://script.google.com/macros/s/AKfycbybiuroSNGKMDA19iAE-MO4eDF8s-XpiAugxTj0qPS9Wfx_efuLemtAjJ45ro14FV8v1A/exec';
+</script>
+
+</body>
+</html>
